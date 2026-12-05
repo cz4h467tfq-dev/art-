@@ -19,6 +19,7 @@ CELL_H = 16
 INTRO  = 3.0      # seconds for the reveal
 HOLD   = 2.0      # seconds to hold at the end
 FPS    = 30
+DIGITS = [0, 1, 2, 3, 4, 5, 7, 8, 9]   # no 6
 
 # ---------------- glyph atlas ----------------
 def make_glyphs():
@@ -63,7 +64,8 @@ src = load_source()
 ROWS = int(COLS * src.height / src.width * CELL_W / CELL_H)
 col = np.asarray(src.resize((COLS, ROWS), Image.LANCZOS), np.float32) / 255.0
 lum = col @ np.array([0.299, 0.587, 0.114])
-digit = np.clip((lum - lum.min()) / (np.ptp(lum) + 1e-9) * 9.99, 0, 9).astype(int)
+level = np.clip((lum - lum.min()) / (np.ptp(lum) + 1e-9) * (len(DIGITS) - 0.01), 0, len(DIGITS) - 1).astype(int)
+digit = np.array(DIGITS)[level]
 
 # boost colour so dim digits still read as blue
 col = np.clip(col / (col.max(-1, keepdims=True) + 1e-6) * (0.35 + 0.65 * lum[..., None]) * 1.4, 0, 1)
@@ -78,12 +80,28 @@ col_big = np.repeat(np.repeat(col, CELL_H, 0), CELL_W, 1)
 bg = np.array([0.02, 0.03, 0.12])
 
 def frame(t, tr=1e9):
-    """Image at time t (seconds)."""
-    p = np.clip((t / INTRO - appear) * 8, 0, 1)                 # per-cell fade-in
-    flick = 0.85 + 0.15 * np.sin(t * 6 + appear * 40)           # twinkle
-    a = np.repeat(np.repeat(p * flick, CELL_H, 0), CELL_W, 1)[..., None]
-    img = bg + (col_big - bg) * mask[..., None] * a
-    img = img + (col_big * 0.18) * a                            # soft colour wash behind
+    """Image at time t (seconds). Landed digits are drawn in one go;
+    digits still in the air drop from above, overshoot and bounce into place."""
+    p = np.clip((t / INTRO - appear) * 5, 0, 1)                 # per-cell progress
+    flick = 0.85 + 0.15 * np.sin(t * 5 + appear * 40)           # twinkle
+    landed = (p >= 1) * flick
+    a = np.repeat(np.repeat(landed, CELL_H, 0), CELL_W, 1)[..., None]
+    img = bg + (col_big - bg) * mask[..., None] * a + col_big * 0.16 * a
+    H, W = img.shape[:2]
+    s = 2.2
+    for r, c in zip(*np.nonzero((p > 0) & (p < 1))):            # digits in flight
+        q = p[r, c] - 1
+        e = 1 + q * q * ((s + 1) * q + s)                         # back-out ease
+        y = int(r * CELL_H - (1 - e) * 60)
+        if y < -CELL_H or y >= H:
+            continue
+        g = glyphs[digit[r, c] if p[r, c] > 0.7 else DIGITS[rng.integers(len(DIGITS))]]
+        y0, y1 = max(y, 0), min(y + CELL_H, H)
+        x0 = c * CELL_W
+        colr = np.ones(3) if p[r, c] > 0.85 else col[r, c]
+        alpha = min(1, p[r, c] * 2.5)
+        img[y0:y1, x0:x0 + CELL_W] = np.maximum(img[y0:y1, x0:x0 + CELL_W],
+            g[y0 - y:y1 - y, :, None] * colr * alpha)
     return (np.clip(img, 0, 1) * 255).astype(np.uint8)
 
 # ---------------- run ----------------

@@ -5,35 +5,171 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Digit Art</title>
 <style>
-  html,body{margin:0;height:100%;background:#05071a;color:#9fb4ff;font-family:system-ui,sans-serif}
-  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
-  canvas{width:min(96vw,1100px);height:auto;border-radius:10px;box-shadow:0 0 40px #1b2b8a66}
-  .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-  button,label{background:#101a4d;color:#cfe0ff;border:1px solid #2a3c99;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
-  input{display:none}
+/* VOICE: cinematic, late-night coding  IDEA: a short film of code becoming a painting
+   PICTURE: the IDE, then the Figure window where digits drop in  COLOUR: editor black, night blue, star yellow
+   TYPE: JetBrains Mono  LAYOUT: one 16:9 stage scaled to fit any screen */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:'JetBrains Mono',Menlo,Consolas,monospace}
+#wrap{position:fixed;inset:0;bottom:64px}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;overflow:hidden;background:#0d0f17;transform-origin:center}
+#cam{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
+/* editor */
+.ide{position:absolute;inset:0;display:grid;grid-template-columns:44px 210px 1fr;grid-template-rows:34px 1fr 150px;color:#c9d1e3;font-size:14px}
+.act{grid-row:1/4;background:#0a0c12;border-right:1px solid #1b1f2c}
+.tree{grid-row:2/4;background:#10131d;border-right:1px solid #1b1f2c;padding:12px 14px;font-size:12.5px;color:#7d86a3;line-height:1.9}
+.tree b{color:#c9d1e3;font-weight:400}
+.tabs{grid-column:2/4;background:#0a0c12;display:flex;align-items:end;border-bottom:1px solid #1b1f2c}
+.tab{background:#0d0f17;padding:8px 16px;font-size:12.5px;color:#e5e9f5;border-top:2px solid #5b8cff}
+#code{margin:0;padding:14px 0 0 0;overflow:hidden;line-height:1.55;white-space:pre;counter-reset:l}
+#code .ln{display:inline-block;width:46px;color:#3b4260;text-align:right;padding-right:16px}
+.k{color:#c792ea}.s{color:#c3e88d}.c{color:#4f5878;font-style:italic}.n{color:#f78c6c}.f{color:#82aaff}
+.cur{display:inline-block;width:8px;height:17px;background:#e5e9f5;vertical-align:-3px;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+#term{grid-column:3;border-top:1px solid #1b1f2c;background:#0a0c12;padding:10px 16px;font-size:13px;color:#a6b0cf;white-space:pre;overflow:hidden}
+#term .p{color:#5bd38a}
+/* figure window */
+#win{position:absolute;left:50%;top:50%;width:840px;transform:translate(-50%,-50%) scale(.6);opacity:0;border-radius:9px;overflow:hidden;
+  box-shadow:0 30px 90px #000c,0 0 0 1px #ffffff1a;background:#05081e;transition:transform .7s cubic-bezier(.2,1.4,.4,1),opacity .4s}
+#win.on{transform:translate(-50%,-50%) scale(1);opacity:1}
+.tb{height:30px;background:#ececec;display:flex;align-items:center;justify-content:center;font:600 13px system-ui,sans-serif;color:#333;position:relative}
+.tb i{position:absolute;right:10px;top:8px;width:14px;height:14px;border-radius:50%;background:#555;box-shadow:-22px 0 #555,-44px 0 #555}
+.tl{height:26px;background:#f6f6f6;border-bottom:1px solid #ddd;display:flex;gap:14px;align-items:center;padding-left:12px;color:#444;font:14px system-ui}
+#cv{display:block;width:840px}
+/* film look */
+.bar{position:absolute;left:0;right:0;height:0;background:#000;z-index:5;transition:height 1.2s ease}
+.bar.t{top:0}.bar.b{bottom:0}
+#stage.film .bar{height:52px}
+.vig{position:absolute;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,#000a 100%)}
+#flash{position:absolute;inset:0;z-index:6;background:#cfe0ff;opacity:0;pointer-events:none;transition:opacity .9s}
+#title{position:absolute;left:0;right:0;bottom:17px;text-align:center;z-index:6;color:#e8eeff;font-size:15px;letter-spacing:.5em;opacity:0;transition:opacity 1.5s}
+/* controls */
+#ui{position:fixed;bottom:14px;left:0;right:0;display:flex;gap:10px;justify-content:center;z-index:9}
+#ui button,#ui label{background:#111830cc;color:#cfe0ff;border:1px solid #2a3c99;border-radius:8px;padding:9px 14px;font:13px system-ui;cursor:pointer;min-height:40px}
+#ui input{display:none}
+#rot{display:none;position:fixed;top:18px;left:0;right:0;text-align:center;color:#8fa3e0;font:14px system-ui}
+@media (orientation:portrait) and (max-width:700px){#rot{display:block}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div class="bar">
+<div id="wrap"><div id="stage">
+  <div id="cam">
+    <div class="ide">
+      <div class="act"></div>
+      <div class="tabs" style="grid-column:2/4"><div class="tab">animate_digits.py ×</div></div>
+      <div class="tree">ART<br><b>▾ art</b><br>&nbsp;&nbsp;<b style="color:#82aaff">animate_digits.py</b><br>&nbsp;&nbsp;index.html<br>&nbsp;&nbsp;README.md<br>&nbsp;&nbsp;starry_night.jpg</div>
+      <pre id="code"></pre>
+      <div id="term"></div>
+    </div>
+    <div id="win">
+      <div class="tb">Figure 1<i></i></div>
+      <div class="tl">⌂ ← → ✥ ⌕ ☰ ↗ 🖫</div>
+      <canvas id="cv"></canvas>
+    </div>
+  </div>
+  <div class="vig"></div>
+  <div class="bar t"></div><div class="bar b"></div>
+  <div id="flash"></div>
+  <div id="title">MADE  OF  NUMBERS</div>
+</div></div>
+<div id="rot">Turn your phone sideways for the full film ↻</div>
+<div id="ui">
   <button id="replay">Replay</button>
-  <label>Use your own image<input type="file" id="file" accept="image/*"></label>
+  <button id="skip">Skip to art</button>
+  <label>Your own image<input type="file" id="file" accept="image/*"></label>
 </div>
+
 <script>
-const COLS = 110, CW = 10, CH = 16, INTRO = 3, BG = [5, 8, 30];
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let cells = [], ROWS = 0, start = 0;
+{
+// ---------- stage scaling ----------
+const stage = document.getElementById('stage'), cam = document.getElementById('cam');
+const fit = () => stage.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth/1280, (innerHeight-64)/720)})`;
+addEventListener('resize', fit); fit();
+
+// ---------- code that gets typed ----------
+const SRC = `import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+COLS = 120              # digits per row
+DIGITS = "012345789"    # no 6
+INTRO = 3.0             # seconds for the reveal
+
+# load the painting and shrink it to a grid
+img = Image.open("starry_night.jpg").convert("RGB")
+rows = int(COLS * img.height / img.width * 0.62)
+col = np.asarray(img.resize((COLS, rows))) / 255.0
+lum = col @ [0.299, 0.587, 0.114]
+
+# brightness -> digit
+idx = (lum - lum.min()) / np.ptp(lum) * (len(DIGITS) - 0.01)
+grid = np.array(list(DIGITS))[idx.astype(int)]
+
+# stars land first, then the sky
+appear = (1 - lum) * 0.7 + np.random.rand(*lum.shape) * 0.3
+
+def frame(t):
+    p = np.clip((t / INTRO - appear) * 8, 0, 1)
+    return drop_in(grid, col, p)       # digits jump into place
+
+fig = plt.figure("Figure 1")
+animate(fig, frame)
+plt.show()`;
+
+const KW = /\b(import|from|as|def|return|for|in|if|else|int|np|plt)\b/;
+function tokenize(src){
+  const out = [];
+  for(const line of src.split('\n')){
+    const toks = []; let rest = line;
+    const ci = (()=>{let q=false;for(let i=0;i<rest.length;i++){if(rest[i]=='"')q=!q;if(rest[i]=='#'&&!q)return i}return -1})();
+    let comment = '';
+    if(ci>=0){comment = rest.slice(ci); rest = rest.slice(0,ci)}
+    rest.split(/("[^"]*"|\b\d+\.?\d*\b|\b\w+(?=\()|\b\w+\b)/).forEach(p=>{
+      if(!p) return;
+      let c = '';
+      if(p[0]=='"') c='s'; else if(/^\d/.test(p)) c='n'; else if(KW.test(p)&&/^\w+$/.test(p)&&p.match(KW)[0]==p) c='k';
+      else if(/^\w+$/.test(p) && rest.includes(p+'(')) c='f';
+      toks.push([p,c]);
+    });
+    if(comment) toks.push([comment,'c']);
+    out.push(toks);
+  }
+  return out;
+}
+const LINES = tokenize(SRC);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const codeEl = document.getElementById('code'), termEl = document.getElementById('term');
+function renderCode(n){
+  let left = n, html = '', shown = 0;
+  for(let i=0;i<LINES.length && left>=0;i++){
+    html += `<span class="ln">${i+1}</span>`;
+    for(const [t,c] of LINES[i]){
+      if(left<=0) break;
+      const part = t.slice(0,left); left -= part.length;
+      html += c ? `<span class="${c}">${esc(part)}</span>` : esc(part);
+    }
+    shown = i;
+    if(left>0){ html += '\n'; left--; } else break;
+  }
+  codeEl.innerHTML = html + '<span class="cur"></span>';
+  codeEl.scrollTop = 1e9;
+  return shown;
+}
+
+// ---------- digit art ----------
+const COLS = 120, CW = 7, CH = 11, DIGITS = '012345789', INTRO = 3.2;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let cells = [], ROWS = 0, artStart = -1;
 
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
-// Procedural Van-Gogh-ish sky, sampled once per cell -> [r,g,b] 0..1
 function starrySky(cols, rows){
-  const r = rng(3), stars = [];
-  const aspect = cols*CW/(rows*CH);
+  const r = rng(3), stars = [], aspect = cols*CW/(rows*CH);
   for(let i=0;i<14;i++) stars.push([r()*aspect, r()*0.6]);
   const out = [];
   for(let j=0;j<rows;j++) for(let i=0;i<cols;i++){
-    const y = j/rows, x = i/rows*rows/cols*aspect;
+    const y = j/rows, x = i/cols*aspect;
     let v = 0.25 + 0.15*Math.sin(6*x + 3*Math.sin(4*y));
     for(const [cx,cy,rad] of [[0.55,0.35,0.22],[0.95,0.30,0.18]]){
       const dx=x-cx, dy=y-cy, d=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
@@ -50,7 +186,6 @@ function starrySky(cols, rows){
   }
   return out;
 }
-
 function fromImage(img){
   const rows = Math.round(COLS*img.height/img.width*CW/CH);
   const o = document.createElement('canvas'); o.width = COLS; o.height = rows;
@@ -59,54 +194,110 @@ function fromImage(img){
   for(let k=0;k<d.length;k+=4) out.push([d[k]/255,d[k+1]/255,d[k+2]/255]);
   return [out, rows];
 }
-
 function build(pixels, rows){
   ROWS = rows;
   const lum = pixels.map(([r,g,b])=>0.299*r+0.587*g+0.114*b);
   const lo = Math.min(...lum), hi = Math.max(...lum), rand = rng(0);
   cells = pixels.map((c,k)=>{
-    const L = lum[k], n = (L-lo)/(hi-lo+1e-9);
-    const m = Math.max(...c)+1e-6, s = (0.35+0.65*L)*1.4;
-    return {
-      x:(k%COLS)*CW, y:Math.floor(k/COLS)*CH,
-      d:String(Math.min(9,Math.floor(n*9.99))),
-      col:c.map(v=>Math.min(1,v/m*s)),
-      appear:(1-L/hi)*0.7 + rand()*0.3
-    };
+    const L = lum[k], n = (L-lo)/(hi-lo+1e-9), m = Math.max(...c)+1e-6, s = (0.35+0.65*L)*1.4;
+    const rgb = c.map(v=>Math.round(Math.min(1,v/m*s)*255));
+    return { x:(k%COLS)*CW, y:Math.floor(k/COLS)*CH,
+      d: DIGITS[Math.min(DIGITS.length-1, Math.floor(n*(DIGITS.length-0.01)))],
+      rgb: rgb.join(','), appear:(1-L/hi)*0.7 + rand()*0.3, spin:(rand()-0.5)*1.6, n };
   });
-  const dpr = window.devicePixelRatio || 1;
-  cv.width = COLS*CW*dpr; cv.height = ROWS*CH*dpr;
+  const dpr = Math.min(3, (devicePixelRatio||1) * 1.5);
+  cv.width = COLS*CW*dpr; cv.height = ROWS*CH*dpr; cv.style.height = ROWS*CH+'px';
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.font = `bold ${CH-2}px "DejaVu Sans Mono", Menlo, Consolas, monospace`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  start = performance.now();
+}
+const backOut = p => { const s = 2.2; p -= 1; return 1 + p*p*((s+1)*p + s); };
+
+function drawArt(t){
+  ctx.fillStyle = '#05081e'; ctx.fillRect(0,0,COLS*CW,ROWS*CH);
+  for(const c of cells){
+    const p = Math.min(1, Math.max(0, (t/INTRO - c.appear)*5));
+    if(!p) continue;
+    const tw = 0.85 + 0.15*Math.sin(t*5 + c.appear*40);
+    const cx = c.x+CW/2, cy = c.y+CH/2+0.5;
+    if(p >= 1){
+      ctx.fillStyle = `rgba(${c.rgb},${0.16*tw})`; ctx.fillRect(c.x,c.y,CW,CH);
+      ctx.font = `700 ${CH-1}px 'JetBrains Mono',monospace`;
+      ctx.fillStyle = `rgba(${c.rgb},${tw})`; ctx.fillText(c.d, cx, cy);
+      continue;
+    }
+    // jumping in: falls from above, overshoots, spins, scrambles, then lands
+    const e = backOut(p), sc = 1 + (1-e)*2.2, lift = (1-e)*-60;
+    const ch = p < .7 ? DIGITS[(Math.random()*DIGITS.length)|0] : c.d;
+    ctx.save();
+    ctx.translate(cx, cy + lift); ctx.rotate((1-e)*c.spin); ctx.scale(sc, sc);
+    ctx.font = `700 ${CH-1}px 'JetBrains Mono',monospace`;
+    ctx.globalAlpha = Math.min(1, p*2.5);
+    ctx.shadowColor = `rgb(${c.rgb})`; ctx.shadowBlur = 12*(1-p);
+    ctx.fillStyle = p > .85 ? '#ffffff' : `rgb(${c.rgb})`;
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+  }
 }
 
-function frame(now){
-  const t = (now-start)/1000;
-  ctx.fillStyle = `rgb(${BG})`; ctx.fillRect(0,0,COLS*CW,ROWS*CH);
-  for(const c of cells){
-    const p = Math.min(1, Math.max(0, (t/INTRO - c.appear)*8));
-    if(!p) continue;
-    const a = p*(0.85+0.15*Math.sin(t*6+c.appear*40));
-    const [r,g,b] = c.col.map(v=>Math.round(v*255));
-    ctx.fillStyle = `rgba(${r},${g},${b},${a*0.18})`; ctx.fillRect(c.x,c.y,CW,CH);
-    ctx.fillStyle = `rgba(${r},${g},${b},${a})`; ctx.fillText(c.d, c.x+CW/2, c.y+CH/2+1);
+// ---------- the film ----------
+const win = document.getElementById('win'), flash = document.getElementById('flash'), title = document.getElementById('title');
+const TOTAL = SRC.length, TYPE_T = 7.5, CMD = '$ python animate_digits.py';
+let t0 = 0, mode = 'film';
+
+function reset(skip){
+  t0 = performance.now() - (skip ? 1e4*0 + (TYPE_T+3.2)*1000 : 0);
+  artStart = -1; win.classList.remove('on'); title.style.opacity = 0;
+  stage.classList.remove('film'); termEl.textContent = '';
+  requestAnimationFrame(()=>stage.classList.add('film'));
+}
+function tick(now){
+  const T = (now - t0)/1000;
+  // 1. typing
+  const typed = Math.floor(Math.min(1, T/TYPE_T) ** 0.9 * TOTAL);
+  renderCode(typed);
+  // 2. terminal run
+  const tt = T - TYPE_T - 0.3;
+  if(tt > 0){
+    const n = Math.min(CMD.length, Math.floor(tt*30));
+    let s = `<span class="p">${esc(CMD.slice(0,n))}</span>`;
+    if(tt > 1.3) s += '\nloading starry_night.jpg ...';
+    if(tt > 1.9) s += '\nbuilding 120×' + ROWS + ' digit grid (no 6s)';
+    if(tt > 2.5) s += '\nopening Figure 1';
+    termEl.innerHTML = s;
   }
-  requestAnimationFrame(frame);
+  // 3. window opens, digits jump in
+  const at = T - TYPE_T - 3.2;
+  if(at > 0 && !win.classList.contains('on')){ win.classList.add('on'); }
+  if(at > 0.5){ if(artStart < 0) artStart = now; }
+  if(artStart >= 0){
+    const a = (now - artStart)/1000;
+    drawArt(a);
+    if(a > INTRO + 0.9 && a < INTRO + 1.0){ flash.style.transition='none'; flash.style.opacity=.35; requestAnimationFrame(()=>{flash.style.transition='opacity 1.2s';flash.style.opacity=0}); }
+    if(a > INTRO + 1.6) title.style.opacity = 1;
+  } else {
+    ctx.fillStyle = '#05081e'; ctx.fillRect(0,0,cv.width,cv.height);
+  }
+  // camera: slow push on the code, then glide into the painting
+  let z = 1 + Math.min(T, TYPE_T)*0.012, y = -Math.min(T,TYPE_T)*4;
+  if(at > 0){ const k = Math.min(1, at/1.2), ease = k*k*(3-2*k), z0 = 1+TYPE_T*0.012, y0 = -TYPE_T*4;
+    z = z0 + (0.97 - z0)*ease + Math.min(at, 20)*0.003; y = y0*(1-ease); }
+  cam.style.transform = `translateY(${y}px) scale(${z})`;
+  requestAnimationFrame(tick);
 }
 
 const defRows = Math.round(COLS/1.6*CW/CH);
 build(starrySky(COLS, defRows), defRows);
-requestAnimationFrame(frame);
+reset(false); requestAnimationFrame(tick);
 
-document.getElementById('replay').onclick = ()=> start = performance.now();
-document.getElementById('file').onchange = e=>{
+document.getElementById('replay').onclick = () => reset(false);
+document.getElementById('skip').onclick = () => { reset(true); renderCode(TOTAL); };
+document.getElementById('file').onchange = e => {
   const f = e.target.files[0]; if(!f) return;
   const img = new Image();
-  img.onload = ()=>{ const [px,rows] = fromImage(img); build(px,rows); URL.revokeObjectURL(img.src); };
+  img.onload = () => { const [px,rows] = fromImage(img); build(px,rows); URL.revokeObjectURL(img.src); reset(true); };
   img.src = URL.createObjectURL(f);
 };
+}
 </script>
 </body>
 </html>
